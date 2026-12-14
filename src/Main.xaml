@@ -1,0 +1,161 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="FrameScout — отбор фотографий" Width="1150" Height="775" MinWidth="960" MinHeight="650" Background="#F3F6FB" Foreground="#19283E"
+ FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" AllowDrop="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#244066"/>
+   <Setter Property="Padding" Value="15,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="BorderBrush" Value="#D6DFEC"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Btn" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Btn" Property="BorderBrush" Value="#4976DD"/><Setter TargetName="Btn" Property="Opacity" Value=".83"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Btn" Property="Opacity" Value=".65"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Btn" Property="Opacity" Value=".43"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="#243954"/><Setter Property="Cursor" Value="Hand"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#1C3050"/><Setter Property="BorderThickness" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <Style TargetType="Border" x:Key="panel"><Setter Property="CornerRadius" Value="15"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#E0E6F0"/><Setter Property="BorderThickness" Value="1"/></Style>
+  <Style TargetType="TextBlock" x:Key="muted"><Setter Property="Foreground" Value="#5B6E88"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="19"/></Style>
+  <Style TargetType="TextBlock" x:Key="title"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#F2F5FB"/><Setter Property="Foreground" Value="#566987"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="10,0"/></Style>
+  <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="10,5"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="TextBlock" x:Key="cell"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+ </Window.Resources>
+ <DockPanel Background="#F3F6FB">
+  <Border DockPanel.Dock="Top" Background="White" BorderBrush="#E0E6F0" BorderThickness="0,0,0,1" Padding="26,15">
+   <DockPanel>
+    <Border DockPanel.Dock="Left" Width="38" Height="38" Background="#2A5DDE" CornerRadius="11">
+     <Viewbox Margin="7"><Canvas Width="24" Height="24">
+      <Path Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" Data="M2,8 L2,4 Q2,2 4,2 L8,2 M16,2 L20,2 Q22,2 22,4 L22,8 M22,16 L22,20 Q22,22 20,22 L16,22 M8,22 L4,22 Q2,22 2,20 L2,16"/>
+      <Path Stroke="White" StrokeThickness="2.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6.5,12 L10.5,16 L17.5,8"/>
+     </Canvas></Viewbox>
+    </Border>
+    <TextBlock Text="FrameScout" FontSize="23" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
+    <Border Background="#EAF8F2" CornerRadius="16" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="13,6">
+     <StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#168766" Margin="0,0,8,0"/><TextBlock Text="Локально на этом ПК" Foreground="#11654C" FontWeight="SemiBold" FontSize="13"/></StackPanel>
+    </Border>
+   </DockPanel>
+  </Border>
+  <Grid Margin="24,18,24,22">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <Border Style="{StaticResource panel}" Padding="16">
+    <DockPanel>
+     <Button Name="Run" Content="Начать проверку" FontSize="15" MinWidth="174" Background="#275BDB" BorderBrush="#275BDB" Foreground="White" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+     <Button Name="Browse" Content="Выбрать папку" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+     <Border Background="#F6F8FC" BorderBrush="#D9E1EE" BorderThickness="1" CornerRadius="8" Padding="13,0" Height="43">
+      <DockPanel>
+       <Path Data="M1,4 Q1,2 3,2 L9,2 L12,5 L19,5 Q21,5 21,7 L21,16 Q21,18 19,18 L3,18 Q1,18 1,16 Z M1,8 L21,8" Stroke="#657EA5" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,10,0"/>
+       <Grid>
+        <TextBlock Name="SourceHint" Text="Перетащите папку сюда или вставьте путь" Foreground="#6C7E98" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <TextBox Name="Source" AllowDrop="False"/>
+       </Grid>
+      </DockPanel>
+     </Border>
+    </DockPanel>
+   </Border>
+   <Grid Grid.Row="1" Margin="0,16,0,0">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="305"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource panel}" Padding="20,17" Name="Settings">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,3,0">
+       <TextBlock Text="Настройки" Style="{StaticResource title}"/>
+       <CheckBox Name="Recursive" IsChecked="True" Content="Включить подпапки" Margin="0,15,0,0"/>
+       <TextBlock Style="{StaticResource muted}" Margin="0,9,0,0" Text="Проверим резкость, свет, количество деталей, повторы и ошибки чтения."/>
+       <Border Height="1" Background="#E3E9F2" Margin="0,16"/>
+       <CheckBox Name="UseAI" IsChecked="True" FontWeight="SemiBold" Content="Анализ с Qwen3.5-9B"/>
+       <TextBlock Name="AIInfo" Style="{StaticResource muted}" Margin="0,7,0,0" Text="Сюжет, закрытые глаза, мимика и выбор лучшего кадра в серии."/>
+       <StackPanel IsEnabled="{Binding IsChecked, ElementName=UseAI}">
+        <CheckBox Name="Detail" Content="Больше деталей для ИИ" Margin="0,12,0,0" ToolTip="Увеличить длинную сторону с 448 до 704 пикселей. Полезно для групповых портретов, но медленнее."/>
+        <TextBlock Text="Что важно сохранить?" FontWeight="SemiBold" Margin="0,16,0,7"/>
+        <Border Background="#F8FAFD" BorderThickness="1" BorderBrush="#D7E0ED" CornerRadius="8" Padding="9" Height="90">
+         <Grid>
+          <TextBlock Name="Hint" Style="{StaticResource muted}" Text="Например, оставлять даже тёмные фото со сцены, если видны лица" IsHitTestVisible="False" Margin="2,1"/>
+          <TextBox Name="Context" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="480" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+         </Grid>
+        </Border>
+       </StackPanel>
+       <Border Height="1" Background="#E3E9F2" Margin="0,16"/>
+       <TextBlock Text="Отчёты Excel и CSV" FontWeight="SemiBold"/>
+       <TextBlock Name="Destination" Foreground="#526987" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,6,0,9"/>
+       <Button Name="Change" Content="Куда сохранить…" HorizontalAlignment="Left" FontSize="13" Padding="12,6"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource panel}" Padding="20,17">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel>
+       <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Name="Exports" IsEnabled="False">
+        <Button Name="Excel" Content="Excel" Padding="14,6" Foreground="#0E7358" ToolTip="Открыть файл XLSX"/>
+        <Button Name="Csv" Content="CSV" Padding="14,6" Margin="7,0,0,0" ToolTip="Открыть CSV"/>
+        <Button Name="Show" Content="Папка" Padding="14,6" Margin="7,0,0,0" ToolTip="Показать отчёты в проводнике"/>
+       </StackPanel>
+       <TextBlock Name="Heading" Text="На проверку" Style="{StaticResource title}" VerticalAlignment="Center"/>
+      </DockPanel>
+      <StackPanel Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12">
+       <Viewbox Height="120" Margin="0,0,0,17">
+        <Canvas Width="180" Height="124">
+         <Ellipse Fill="#ECF3FF" Width="161" Height="103" Canvas.Left="9" Canvas.Top="13"/>
+         <Border Canvas.Left="39" Canvas.Top="23" Width="95" Height="72" CornerRadius="10" Background="#B1C9FC" RenderTransformOrigin=".5,.5"><Border.RenderTransform><RotateTransform Angle="-15"/></Border.RenderTransform></Border>
+         <Canvas Canvas.Left="47" Canvas.Top="24" Width="95" Height="74" RenderTransformOrigin=".5,.5"><Canvas.RenderTransform><RotateTransform Angle="7"/></Canvas.RenderTransform>
+          <Rectangle Width="95" Height="74" RadiusX="10" RadiusY="10" Fill="White" Stroke="#4271DA" StrokeThickness="2"/>
+          <Rectangle Canvas.Top="8" Canvas.Left="8" Width="79" Height="58" RadiusX="5" RadiusY="5" Fill="#DDEAFF"/>
+          <Ellipse Canvas.Top="17" Canvas.Left="57" Width="15" Height="15" Fill="#FFB95A"/>
+          <Path Fill="#7EA5F7" Data="M8,55 L30,28 Q33,25 36,28 L65,66 L13,66 Q8,66 8,61 Z"/>
+          <Path Fill="#3266DD" Data="M24,66 L53,39 Q56,36 59,39 L87,62 L87,66 Z"/>
+         </Canvas>
+         <Ellipse Canvas.Left="113" Canvas.Top="71" Width="37" Height="37" Fill="#149B80" Stroke="White" StrokeThickness="3"/>
+         <Path Stroke="White" StrokeThickness="3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M124,90 L129,95 L139,84"/>
+        </Canvas>
+       </Viewbox>
+       <TextBlock Name="EmptyTitle" Text="Выберите папку с фотографиями" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+       <TextBlock Name="EmptyText" Style="{StaticResource muted}" Margin="0,9,0,0" MaxWidth="395" FontSize="14" LineHeight="21" TextAlignment="Center" Text="Здесь появятся снимки, которые стоит пересмотреть, и причины отбора. Оригиналы останутся без изменений."/>
+      </StackPanel>
+      <Grid Name="Results" Grid.Row="1" Visibility="Collapsed" Margin="0,15,0,9">
+       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="8"/><RowDefinition Height="1.1*"/></Grid.RowDefinitions>
+       <DataGrid Name="Rows" IsReadOnly="True" CanUserAddRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" RowHeight="36" SelectionUnit="FullRow" SelectionMode="Single" AutoGenerateColumns="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" Background="White" BorderThickness="0" HeadersVisibility="Column" Foreground="#223958" FontSize="13">
+        <DataGrid.Resources>
+         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E3EDFF"/><SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#164EB8"/>
+        </DataGrid.Resources>
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="Файл" Binding="{Binding Name}" Width="1.1*" ElementStyle="{StaticResource cell}"/>
+         <DataGridTextColumn Header="Почему проверить" Binding="{Binding Reason}" Width="1.8*" ElementStyle="{StaticResource cell}"/>
+         <DataGridTextColumn Header="Оценка ИИ" Binding="{Binding AI}" Width="1.1*" ElementStyle="{StaticResource cell}"/>
+        </DataGrid.Columns>
+       </DataGrid>
+       <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Center" Height="4" Background="#E8EDF4"/>
+       <Grid Grid.Row="2" Margin="0,8,0,4">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
+        <Border Background="#EFF3F9" CornerRadius="10" Padding="5">
+         <Grid><TextBlock Name="PreviewHint" Text="Нет превью" Style="{StaticResource muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image Name="PhotoPreview" Stretch="Uniform"/></Grid>
+        </Border>
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="16,0,0,0">
+         <StackPanel>
+          <TextBlock Name="FileName" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Name="Explanation" Margin="0,6,0,4" TextWrapping="Wrap"/>
+          <TextBlock Name="Meta" Style="{StaticResource muted}"/>
+          <WrapPanel Margin="0,9,0,0">
+           <Button Name="Locate" Content="В проводнике" Padding="10,6" Margin="0,0,6,5" FontSize="13"/>
+           <Button Name="Compare" Content="Сравнить" Padding="10,6" Margin="0,0,0,5" FontSize="13"/>
+          </WrapPanel>
+         </StackPanel>
+        </ScrollViewer>
+       </Grid>
+      </Grid>
+      <StackPanel Grid.Row="2">
+       <ProgressBar Name="Progress" Height="4" BorderThickness="0" Foreground="#275BDB" Background="#EBF0F7" Visibility="Collapsed" Margin="0,0,0,10"/>
+       <Border BorderBrush="#E4EAF3" BorderThickness="0,1,0,0" Padding="0,11,0,0">
+        <TextBlock Name="Status" Text="JPG, PNG, BMP, TIFF, GIF, HEIC, WebP и AVIF при наличии кодеков" FontSize="13" Foreground="#566C89" TextTrimming="CharacterEllipsis"/>
+       </Border>
+      </StackPanel>
+     </Grid>
+    </Border>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</Window>

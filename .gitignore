@@ -1,0 +1,33 @@
+# Generated binaries, models and local configuration
+*.exe
+*.dll
+*.pdb
+*.zip
+*.gguf
+.env
+.env.*
+/.vs/
+/bin/
+/obj/
+
+# Scan data, reports and test fixtures
+/.test/
+/Reports/
+/Cache/
+*.xlsx
+*.csv
+*.log
+*.jpg
+*.jpeg
+*.jpe
+*.jfif
+*.tif
+*.tiff
+*.png
+*.webp
+*.heic
+*.heif
+*.avif
+*.bmp
+*.gif
+!/docs/*.png
