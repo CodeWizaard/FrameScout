@@ -100,7 +100,7 @@
     </Border>
     <Border Grid.Column="2" Style="{StaticResource panel}" Padding="20,17">
      <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel>
        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Name="Exports" IsEnabled="False">
         <Button Name="Excel" Content="Excel" Padding="14,6" Foreground="#0E7358" ToolTip="Открыть файл XLSX"/>
@@ -110,7 +110,15 @@
        <CheckBox Name="ShowAll" Content="Все кадры" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,14,0" Visibility="Collapsed" ToolTip="Показать все читаемые снимки. В отчётах останутся только замечания и ошибки."/>
        <TextBlock Name="Heading" Text="На проверку" Style="{StaticResource title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
-      <StackPanel Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12">
+      <Border Name="SyncPanel" Grid.Row="1" Visibility="Collapsed" Background="#F3F7FF" CornerRadius="9" Padding="8,6" Margin="0,10,0,0">
+       <DockPanel>
+        <Button Name="RefreshFolder" DockPanel.Dock="Left" Content="Сверить папку" Padding="10,5" FontSize="13" ToolTip="Сверить список файлов без повторного анализа фотографий"/>
+        <Button Name="ScanNew" DockPanel.Dock="Left" Visibility="Collapsed" Padding="10,5" Margin="6,0,0,0" FontSize="13" Background="#275BDB" BorderBrush="#275BDB" Foreground="White"/>
+        <Button Name="History" DockPanel.Dock="Right" Content="История" Padding="10,5" FontSize="13"/>
+        <TextBlock Name="SyncSummary" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8,0" Foreground="#345477" FontSize="13" TextTrimming="CharacterEllipsis"/>
+       </DockPanel>
+      </Border>
+      <StackPanel Name="Empty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12">
        <Viewbox Height="120" Margin="0,0,0,17">
         <Canvas Width="180" Height="124">
          <Ellipse Fill="#ECF3FF" Width="161" Height="103" Canvas.Left="9" Canvas.Top="13"/>
@@ -136,7 +144,7 @@
         </StackPanel>
        </StackPanel>
       </StackPanel>
-      <Grid Name="Results" Grid.Row="1" Visibility="Collapsed" Margin="0,15,0,9">
+      <Grid Name="Results" Grid.Row="2" Visibility="Collapsed" Margin="0,10,0,9">
        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="8"/><RowDefinition Height="1.1*"/></Grid.RowDefinitions>
        <DataGrid Name="Rows" IsReadOnly="True" CanUserDeleteRows="False" CanUserAddRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" RowHeight="36" SelectionUnit="FullRow" SelectionMode="Single" AutoGenerateColumns="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" Background="White" BorderThickness="0" HeadersVisibility="Column" Foreground="#223958" FontSize="13">
         <DataGrid.Resources>
@@ -196,7 +204,7 @@
         </ScrollViewer>
        </Grid>
       </Grid>
-      <StackPanel Grid.Row="2">
+      <StackPanel Grid.Row="3">
        <DockPanel Name="ReviewActions" Visibility="Collapsed" Margin="0,0,0,10">
         <Button Name="SaveReport" DockPanel.Dock="Left" Content="Сохранить отчёт…" FontSize="13" Padding="12,7" ToolTip="Выбрать папку и сохранить текущий список в Excel и CSV"/>
         <Button Name="Recycle" DockPanel.Dock="Right" Content="Удалить" FontSize="13" Padding="13,7" Background="#FFF1F1" Foreground="#AE2634" BorderBrush="#F0C0C7" ToolTip="Переместить в Корзину · Delete или Backspace"/>

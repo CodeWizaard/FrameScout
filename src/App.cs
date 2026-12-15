@@ -13,7 +13,7 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("FrameScout")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyProduct("FrameScout")]
 [assembly: AssemblyDescription("Локальный отбор фотографий для Windows")]
@@ -81,6 +81,7 @@ namespace FrameScout
             Btn("Locate").Click+=(s,e)=>Open(previewPath,true);
             Btn("Compare").Click+=(s,e)=>Preview(!comparing);
             SetupReview();
+            SetupSync();
             SetupWork(stateDirectory??Local);
             Window.PreviewDragOver+=(s,e)=>{
                 e.Effects=cancel==null && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;
@@ -155,7 +156,7 @@ namespace FrameScout
             Btn("Compare").Content=comparing?"Назад":"Сравнить";
             Visible("Compare",!String.IsNullOrEmpty(p.Reference));
             Visible("PreviewHint",true);
-            if(p.Error) return;
+            if(p.Error || p.Blocked!="") return;
             try {
                 var source=await Task.Run(()=>Images.Read(file,1000));
                 if(previewVersion==version) {
@@ -202,6 +203,7 @@ namespace FrameScout
             Get<CheckBox>("ShowAll").IsChecked=false;
             Visible("ShowAll",r.AllFrames!=null && r.AllFrames.Count>0);
             current=r;
+            ShowSync(new FolderCheck());
             Visible("ReviewActions",true);
             DisplayRows();
             string coverage=r.AllFrames==null?"ИИ "+r.Evaluated+"   ·   Из кэша "+r.Cached:"Qwen "+r.Evaluated+" из "+r.AllFrames.Count;
@@ -242,6 +244,7 @@ namespace FrameScout
             ClearMarks();
             current=null;
             Visible("ReviewActions",false);
+            Visible("SyncPanel",false);
             Visible("ShowAll",false);
             Table.ItemsSource=null;
             Get<StackPanel>("Exports").IsEnabled=false;
@@ -272,7 +275,11 @@ namespace FrameScout
                 while(saved==null) {
                     try {
                         var dir=destination;
-                        saved=await Task.Run(()=>Reports.Save(dir,r));
+                        saved=await Task.Run(()=>{
+                            string name=Reports.Save(dir,r);
+                            Reports.Bind(name,r);
+                            return name;
+                        });
                     } catch(Exception e) {
                         if(closing || MessageBox.Show(Window,e.Message+"\nВыбрать другую папку?","Не удалось сохранить отчёты",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes) break;
                         string old=destination;

@@ -46,7 +46,10 @@ namespace FrameScout
             if(!String.Equals(Path.GetExtension(path),Extension,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Выберите расширение .framescout.");
             AtomicWrite(path,stream=>{
-                var root=new XElement("FrameScout",new XAttribute("version",1),
+                var root=new XElement("FrameScout",new XAttribute("version",2),
+                    new XAttribute("source",Data.Source),new XAttribute("subfolders",Data.Subfolders),
+                    new XAttribute("complete",Data.Complete),new XAttribute("pending",Data.PendingExport),
+                    new XAttribute("xlsx",Data.ExcelHash),new XAttribute("csv",Data.CsvHash),
                     new XAttribute("folder",Folder),new XAttribute("selected",Selected),
                     new XAttribute("recursive",Recursive),new XAttribute("ai",AI),new XAttribute("detail",Detail),
                     new XAttribute("every",Every),new XAttribute("all",All),new XAttribute("compare",Compare),
@@ -56,11 +59,14 @@ namespace FrameScout
                     new XAttribute("duplicates",Data.Duplicates),new XAttribute("errors",Data.Errors),
                     new XElement("Context",Context),new XElement("Warning",Data.Warning));
                 var rows=new HashSet<Photo>(Data.Rows);
-                var items=Data.AllFrames==null?Data.Rows:Data.AllFrames.Concat(Data.Rows.Where(p=>p.Error));
-                foreach(var p in items) {
+                foreach(var h in Data.History)
+                    root.Add(new XElement("Event",new XAttribute("path",h.File),new XAttribute("bytes",h.Bytes),
+                        new XAttribute("time",h.When),new XAttribute("recycled",h.Recycled)));
+                foreach(var p in Data.Items) {
                     root.Add(new XElement("Photo",new XAttribute("path",p.File),new XAttribute("review",rows.Contains(p)),
                         new XAttribute("error",p.Error),new XAttribute("ref",p.Reference??""),new XAttribute("marked",p.Marked),
                         new XAttribute("hash",p.Hash??""),new XAttribute("imported",p.Imported),
+                        new XAttribute("modified",p.Modified),new XAttribute("blocked",p.Blocked),
                         new XAttribute("bytes",p.Size),new XAttribute("width",p.Width),new XAttribute("height",p.Height),
                         new XAttribute("brightness",p.Brightness),new XAttribute("sharp",p.Sharp),new XAttribute("entropy",p.Entropy),
                         new XAttribute("ai",p.AI??""),new XAttribute("score",p.Score),
@@ -83,7 +89,8 @@ namespace FrameScout
             if(ext!=Extension) throw new InvalidDataException("Выберите отчёт FrameScout.");
             XElement x;
             using(var f=File.OpenRead(path)) x=Xml(f).Root;
-            if(x.Name!="FrameScout" || (int?)x.Attribute("version")!=1) throw new InvalidDataException("Неизвестный формат работы FrameScout.");
+            int version=(int?)x.Attribute("version")??0;
+            if(x.Name!="FrameScout" || version<1 || version>2) throw new InvalidDataException("Неизвестный формат работы FrameScout.");
             var work=new WorkFile {
                 Folder=(string)x.Attribute("folder")??"", Selected=(string)x.Attribute("selected")??"",
                 Context=(string)x.Element("Context")??"", Sort=(string)x.Attribute("sort")??"",
@@ -92,6 +99,15 @@ namespace FrameScout
                 Descending=(bool)x.Attribute("desc")
             };
             var r=work.Data;
+            r.Source=(string)x.Attribute("source")??work.Folder;
+            r.Subfolders=(bool?)x.Attribute("subfolders")??work.Recursive;
+            r.Complete=(bool?)x.Attribute("complete")??false;
+            r.PendingExport=(bool?)x.Attribute("pending")??false;
+            r.ExcelHash=(string)x.Attribute("xlsx")??"";
+            r.CsvHash=(string)x.Attribute("csv")??"";
+            foreach(var e in x.Elements("Event"))
+                r.History.Add(new HistoryEntry{File=(string)e.Attribute("path"),Bytes=(long)e.Attribute("bytes"),
+                    When=(DateTime)e.Attribute("time"),Recycled=(bool)e.Attribute("recycled")});
             if((bool)x.Attribute("rated")) r.AllFrames=new List<Photo>();
             r.Files=(int)x.Attribute("files"); r.Errors=(int)x.Attribute("errors");
             r.Duplicates=(int)x.Attribute("duplicates"); r.Evaluated=(int)x.Attribute("evaluated");
@@ -101,6 +117,7 @@ namespace FrameScout
                 var p=new Photo {
                     File=(string)e.Attribute("path"), Reference=(string)e.Attribute("ref"),Error=(bool)e.Attribute("error"),
                     Hash=(string)e.Attribute("hash"), Imported=(bool)e.Attribute("imported"),
+                    Blocked=(string)e.Attribute("blocked")??"", Modified=(long?)e.Attribute("modified")??0,
                     Size=(long)e.Attribute("bytes"), Width=(int)e.Attribute("width"), Height=(int)e.Attribute("height"),
                     Brightness=(double)e.Attribute("brightness"), Sharp=(double)e.Attribute("sharp"), Entropy=(double)e.Attribute("entropy"),
                     AI=(string)e.Attribute("ai"), Score=(int)e.Attribute("score")
@@ -109,14 +126,19 @@ namespace FrameScout
                     ValidatePhoto(p.File);
                     if(!seen.Add(p.File)) throw new InvalidDataException("В проекте повторяется путь к файлу.");
                     if(!String.IsNullOrEmpty(p.Reference)) ValidatePhoto(p.Reference);
+                    else p.Reference=null;
                 } else p.Reference=null;
                 int priority=(int)e.Attribute("priority");
                 if(priority>=0 && priority<=100) p.DeletionPriority=priority;
                 p.Flags.AddRange(e.Elements("Flag").Select(f=>f.Value));
                 p.Marked=(bool)e.Attribute("marked");
                 if((bool)e.Attribute("review") || p.Error) r.Rows.Add(p);
+                else if(r.AllFrames==null) r.Others.Add(p);
                 if(!p.Error && r.AllFrames!=null) r.AllFrames.Add(p);
             }
+            if(version==1 && r.Items.Any(p=>p.Imported)) r.Source="";
+            if(version==1 && r.Source!="") r.Sort();
+            if(version==1 && r.AllFrames!=null && r.Items.Count()==r.Files) r.Complete=true;
             return work;
         }
 
@@ -175,7 +197,8 @@ namespace FrameScout
                 }
                 if(c.All(String.IsNullOrEmpty)) continue;
                 var p=new Photo{File=c[3],Reference=c[4],AI=c[2],Imported=true,Error=c[10]=="Ошибка чтения"};
-                p.Flags.AddRange(c[1].Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries));
+                if(c[10]!="Проверить" && !p.Error) p.Blocked=c[10];
+                p.Flags.AddRange(c[1].Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries).Where(f=>f!=p.Blocked));
                 if(p.Error) { p.Reference=null; r.Errors++; }
                 else {
                     ValidatePhoto(p.File);

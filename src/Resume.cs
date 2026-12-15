@@ -48,7 +48,7 @@ namespace FrameScout
             autosave.Interval=TimeSpan.FromSeconds(3);
             autosave.Tick+=(s,e)=>{
                 autosave.Stop();
-                if(!reviewBusy && !Checkpoint()) Status("Не удалось сохранить позицию. Нажмите «Сохранить работу…».");
+                if(cancel==null && !reviewBusy && !Checkpoint()) Status("Не удалось сохранить позицию. Нажмите «Сохранить работу…».");
             };
             Table.SelectionChanged+=(s,e)=>Changed();
             Table.Sorting+=(s,e)=>Changed();
@@ -71,7 +71,7 @@ namespace FrameScout
             var selected=Table.SelectedItem as Photo;
             var sort=Table.Items.SortDescriptions.FirstOrDefault();
             return new WorkFile {
-                Data=current, Folder=Input("Source").Text, Selected=selected==null?"":selected.File,
+                Data=current, Folder=String.IsNullOrEmpty(current.Source)?Input("Source").Text:current.Source, Selected=selected==null?"":selected.File,
                 Context=Input("Context").Text, AI=Option("UseAI"), Detail=Option("Detail"), Every=Option("EveryFrame"),
                 Recursive=Option("Recursive"), All=Option("ShowAll"), Compare=comparing,
                 Sort=sort.PropertyName??"", Descending=sort.Direction==ListSortDirection.Descending
@@ -128,7 +128,23 @@ namespace FrameScout
             if(Directory.Exists(destination)) d.InitialDirectory=destination;
             if(d.ShowDialog(Window)!=true) return;
             try {
-                Capture().Save(d.FileName);
+                bool separate=!String.Equals(workPath,d.FileName,StringComparison.OrdinalIgnoreCase);
+                if(separate && !LeaveWork()) return;
+                string excel=current.ExcelHash,csv=current.CsvHash;
+                bool pending=current.PendingExport;
+                if(separate) {
+                    current.ExcelHash=current.CsvHash="";
+                    current.PendingExport=false;
+                }
+                try { Capture().Save(d.FileName); }
+                catch {
+                    current.ExcelHash=excel; current.CsvHash=csv; current.PendingExport=pending;
+                    throw;
+                }
+                if(separate) {
+                    report=null;
+                    Get<StackPanel>("Exports").IsEnabled=false;
+                }
                 workPath=d.FileName;
                 Remember(workPath);
                 dirty=false;
@@ -161,9 +177,17 @@ namespace FrameScout
             try {
                 string project=Path.ChangeExtension(path,WorkFile.Extension);
                 bool hasProject=File.Exists(project);
-                var state=await Task.Run(()=>WorkFile.Load(hasProject?project:path));
                 string baseName=Path.Combine(Path.GetDirectoryName(path),Path.GetFileNameWithoutExtension(path));
                 bool pair=File.Exists(baseName+".xlsx") && File.Exists(baseName+".csv");
+                Status("Сверяем список фотографий…");
+                FolderCheck check=null;
+                var state=await Task.Run(()=>{
+                    var data=WorkFile.Load(hasProject?project:path);
+                    if(hasProject && pair) Reports.Adopt(baseName,data.Data);
+                    check=FolderCheck.Read(data.Data,System.Threading.CancellationToken.None);
+                    check.Apply(data.Data);
+                    return data;
+                });
                 workPath=null;
                 current=null;
                 clock.Reset();
@@ -174,6 +198,7 @@ namespace FrameScout
                 Get<CheckBox>("EveryFrame").IsChecked=state.Every;
                 Get<CheckBox>("Detail").IsChecked=state.Detail;
                 Present(state.Data,pair?baseName:null);
+                ShowSync(check);
                 if(state.All && state.Data.AllFrames!=null) Get<CheckBox>("ShowAll").IsChecked=true;
                 RestoreSort(state.Sort,state.Descending);
                 foreach(Photo p in Table.Items) if(p.Marked) marks.Add(p);
@@ -184,12 +209,13 @@ namespace FrameScout
                     if(state.Compare) Preview(true);
                 }
                 RefreshReview();
-                Status((hasProject?"Работа открыта · ":"Открыты строки отчёта · ")+Path.GetFileName(path)+"   ·   Отмечено "+marks.Count);
+                Status((hasProject?"Работа открыта · ":"Открыты строки отчёта · ")+CheckSummary(check)+"   ·   Отмечено "+marks.Count);
                 if(hasProject) {
                     workPath=project;
                     dirty=false;
                     try { Remember(project); } catch(Exception) { Status("Работа открыта. Не удалось запомнить путь к ней."); }
                 } else StartWork(project);
+                if(check.Modified || current.PendingExport) Status(CheckSummary(check)+await PersistChanges());
             } catch(Exception e) {
                 MessageBox.Show(Window,e.GetBaseException().Message,"Не удалось открыть отчёт",MessageBoxButton.OK,MessageBoxImage.Warning);
             } finally { SetReviewBusy(false); }

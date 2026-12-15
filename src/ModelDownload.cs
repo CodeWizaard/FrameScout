@@ -52,7 +52,7 @@ namespace FrameScout
             progress(offset,false);
             if(offset<length) {
                 var request=(HttpWebRequest)WebRequest.Create(BaseUrl+Path.GetFileName(path));
-                request.UserAgent="FrameScout/1.0";
+                request.UserAgent="FrameScout/1.1";
                 request.Timeout=request.ReadWriteTimeout=60000;
                 if(offset>0) request.AddRange(offset);
                 using(token.Register(request.Abort))

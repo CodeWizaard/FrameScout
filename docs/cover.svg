@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1280 390" width="1280" height="390" role="img" aria-labelledby="title">
+  <title id="title">FrameScout — локальный отбор фотографий для Windows</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".35">
+      <stop stop-color="#081939"/><stop offset=".63" stop-color="#12306c"/><stop offset="1" stop-color="#2559c9"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#5266e7"/><stop offset=".36" stop-color="#ec9aba"/><stop offset=".65" stop-color="#ffce96"/><stop offset="1" stop-color="#ff8d8a"/>
+    </linearGradient>
+    <linearGradient id="lake" x2=".15" y2="1">
+      <stop stop-color="#ffb5a3"/><stop offset="1" stop-color="#675ec8"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="0" y="0" width="327" height="242" rx="14"/></clipPath>
+    <path id="pine" d="M0 0l-7 20h3l-7 14h5l-8 15h12v10h4V49h12L6 34h5L4 20h3z"/>
+    <g id="photo">
+      <rect x="-9" y="-9" width="345" height="260" rx="21" fill="#f3f6ff"/>
+      <g clip-path="url(#frame)">
+        <path fill="url(#sky)" d="M0 0h327v242H0z"/>
+        <circle cx="203" cy="106" r="44" fill="#fff1bc"/>
+        <g fill="#ffddc6" opacity=".65">
+          <path d="M14 64l66-2 31 2-33 2zm209-26 67-3 36 4-89 1zM101 84l80-2 22 3z"/>
+        </g>
+        <path fill="#a96aa1" d="M0 125l52-19 38-27 63 50 23-8 30 14 55-57 37 25 29-8v81H0z"/>
+        <path fill="#6d5aa5" d="M0 93l30-7 102 62 41-13 48 10 69-26 37-30v75H0z"/>
+        <path fill="#403d82" d="M0 99l53 19 43 23 54 14 63 6 69-30 45-30v99H0z"/>
+        <path fill="url(#lake)" d="M0 158h327v84H0z"/>
+        <path fill="#ffdfb4" d="M153 161h96l-48 3zm32 7 39-1 4 2-44 1zm-13 8 71-2-26 4zm20 9 40-2-22 4zm-21 8 55-2 9 3zm22 9 38-2-14 3z"/>
+        <path fill="#222967" d="M0 128l52 24 30 12 49 9-91 4 101 17-70 3L0 210zm327 15-61 19-34 2 95 5z"/>
+        <g fill="#101e4b">
+          <path d="M0 163l74 28 69 13-27 5 87 9 71-21 53-25v70H0z"/>
+          <use xlink:href="#pine" transform="translate(24 76) scale(1.95)"/>
+          <use xlink:href="#pine" transform="translate(52 114) scale(1.39)"/>
+          <use xlink:href="#pine" transform="translate(80 146)"/>
+          <use xlink:href="#pine" transform="translate(278 154) scale(.82)"/>
+          <use xlink:href="#pine" transform="translate(308 113) scale(1.54)"/>
+        </g>
+        <path d="M142 53q7-1 11 5 1-7 10-10m-35 16q5-1 8 3 2-5 7-6" fill="none" stroke="#432e71" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1280" height="390" rx="28" fill="url(#bg)"/>
+  <g fill="none" stroke="#abcbff" stroke-opacity=".14">
+    <circle cx="1003" cy="190" r="352"/><circle cx="1003" cy="190" r="300"/><circle cx="1003" cy="190" r="252"/>
+    <path d="M1003 0v390M647 190h633" stroke-dasharray="4 10"/>
+  </g>
+  <g fill="#bbd9ff">
+    <circle cx="664" cy="84" r="2"/><circle cx="748" cy="315" r="3"/><circle cx="1203" cy="52" r="2"/>
+    <path d="M739 50l2 10 10 2-10 2-2 10-2-10-10-2 10-2zm492 196 2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>
+  </g>
+  <g transform="translate(67 70)">
+    <rect width="70" height="70" rx="19" fill="#316af4"/>
+    <path d="M15 27v-8q0-4 4-4h8m16 0h8q4 0 4 4v8m0 16v8q0 4-4 4h-8m-16 0h-8q-4 0-4-4v-8m10-8 7 7 14-15" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="159" y="128" fill="white" font-size="75" font-weight="700" letter-spacing="-3">FrameScout</text>
+    <text x="68" y="208" fill="#f7faff" font-size="36" font-weight="600">Найдите лучшие кадры серии</text>
+    <text x="69" y="253" fill="#b9cff6" font-size="26">Разберите фотоархив с локальным ИИ</text>
+    <circle cx="77" cy="312" r="7" fill="#59e5ba"/>
+    <text x="98" y="319" fill="#c6ffed" font-size="19" letter-spacing="2.5" font-weight="600">WINDOWS x64   ·   OFFLINE   ·   MIT</text>
+  </g>
+  <use xlink:href="#photo" transform="translate(746 93) rotate(-12 164 121) scale(.92)" opacity=".38"/>
+  <use xlink:href="#photo" transform="translate(882 74) rotate(13 164 121) scale(.93)" opacity=".68"/>
+  <use xlink:href="#photo" transform="translate(816 73) rotate(-3 164 121)"/>
+  <circle cx="1123" cy="301" r="42" stroke="#f4fbff" stroke-width="7" fill="#059a7a"/>
+  <path d="M1105 302l12 12 24-27" fill="none" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

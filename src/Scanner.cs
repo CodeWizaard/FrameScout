@@ -11,7 +11,9 @@ namespace FrameScout
     {
         bool marked;
         public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
-        public bool CanRecycle { get { return !Error && (!String.IsNullOrEmpty(Hash) || (Imported && Size>0)); } }
+        public string Blocked="";
+        public long Modified;
+        public bool CanRecycle { get { return !Error && Blocked=="" && (!String.IsNullOrEmpty(Hash) || (Imported && Size>0)); } }
         public bool Imported;
         public bool Marked {
             get { return marked; }
@@ -24,7 +26,7 @@ namespace FrameScout
         }
         public string File { get; set; }
         public string Name { get { return Path.GetFileName(File); } }
-        public string Reason { get { return String.Join(" · ",Flags); } }
+        public string Reason { get { return (Blocked==""?"":Blocked+" · ")+String.Join(" · ",Flags); } }
         public string Reference { get; set; }
         public string AI { get; set; }
         public int? DeletionPriority { get; set; }
@@ -85,7 +87,7 @@ namespace FrameScout
         public bool Recursive=true,UseAI=true,EveryFrame;
         public int Edge=448;
     }
-    sealed class Result
+    sealed partial class Result
     {
         public readonly List<Photo> Rows=new List<Photo>();
         public List<Photo> AllFrames;
@@ -95,10 +97,21 @@ namespace FrameScout
 
         public void RemoveRecycled(HashSet<Photo> moved)
         {
-            var paths=new HashSet<string>(moved.Select(p=>p.File),StringComparer.OrdinalIgnoreCase);
+            foreach(var p in moved) History.Add(new HistoryEntry(p,true));
+            Drop(moved);
+            InvalidateReferences(new HashSet<string>(moved.Select(p=>p.File),StringComparer.OrdinalIgnoreCase));
+            Recount();
+        }
+        internal void Drop(HashSet<Photo> moved)
+        {
             Rows.RemoveAll(moved.Contains);
+            Others.RemoveAll(moved.Contains);
             if(AllFrames!=null) AllFrames.RemoveAll(moved.Contains);
-            foreach(var p in Rows) {
+            Files=Math.Max(0,Files-moved.Count);
+        }
+        internal void InvalidateReferences(HashSet<string> paths)
+        {
+            foreach(var p in Items) {
                 if(p.Reference==null || !paths.Contains(p.Reference)) continue;
                 p.Reference=null;
                 if(p.Flags.Remove("Точная копия")) {
@@ -107,7 +120,8 @@ namespace FrameScout
                     p.AI="Нужна повторная проверка";
                 }
                 p.Flags.Remove("Похожий кадр");
-                p.Flags.Add("Кадр для сравнения удалён");
+                p.Marked=false;
+                p.Flags.Add("Кадр для сравнения отсутствует или изменён");
             }
         }
     }
@@ -220,10 +234,13 @@ namespace FrameScout
                 result.Warning="Qwen оценил "+result.Evaluated+" из "+frames.Count+" читаемых снимков. Файлы без оценки отмечены в таблице. Первая ошибка · "+firstError;
         }
 
-        public Result Run()
+        public Result Run(List<string> selected=null,IEnumerable<Photo> previous=null)
         {
             update(0,0,"Поиск фотографий…");
-            var files=ListFiles();
+            var files=selected??ListFiles();
+            result.Source=Path.GetFullPath(opt.Folder);
+            result.Subfolders=opt.Recursive;
+            result.Complete=selected==null;
             result.Files=files.Count;
             bool every=opt.UseAI && opt.EveryFrame;
             var frames=new List<Photo>();
@@ -232,7 +249,16 @@ namespace FrameScout
                 token.ThrowIfCancellationRequested();
                 update(i++,files.Count,"Качество · "+Path.GetFileName(path));
                 var p=new Photo { File=path };
-                try { Images.Analyze(p); }
+                try {
+                    if(FolderCheck.Offline(File.GetAttributes(path))) {
+                        p.Error=true; p.Blocked=FolderCheck.Unavailable;
+                        p.Flags.Add("Нужна локальная копия");
+                        result.Rows.Add(p); result.Errors++;
+                        continue;
+                    }
+                    p.Modified=File.GetLastWriteTimeUtc(path).Ticks;
+                    Images.Analyze(p);
+                }
                 catch(Exception e) {
                     Error(path,"Не удалось прочитать. Проверьте файл и кодек. "+e.Message);
                     continue;
@@ -240,6 +266,10 @@ namespace FrameScout
                 frames.Add(p);
             }
             var hashes=new Dictionary<string,Photo>();
+            if(previous!=null)
+                foreach(var old in previous)
+                    if(!old.Error && old.Blocked=="" && !String.IsNullOrEmpty(old.Hash) && !hashes.ContainsKey(old.Hash))
+                        hashes.Add(old.Hash,old);
             foreach(var p in frames) {
                 Photo first;
                 if(hashes.TryGetValue(p.Hash,out first)) p.Reference=first.File;
@@ -301,12 +331,8 @@ namespace FrameScout
                 }
             }
             token.ThrowIfCancellationRequested();
-            Comparison<Photo> order=(a,b)=>{
-                int diff=Nullable.Compare(b.DeletionPriority,a.DeletionPriority);
-                return diff!=0?diff:StringComparer.OrdinalIgnoreCase.Compare(a.File,b.File);
-            };
-            result.Rows.Sort(order);
-            if(every) result.AllFrames.Sort(order);
+            if(!every) result.Others.AddRange(frames.Except(result.Rows));
+            result.Sort();
             update(files.Count,files.Count,"Проверка завершена");
             return result;
         }

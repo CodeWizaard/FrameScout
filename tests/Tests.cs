@@ -149,6 +149,8 @@ namespace FrameScout
                 Check(cancelled && r.Rows.Count==3 && r.Rows.All(p=>File.Exists(p.File)),"Cancelled "+key);
             }
             if(Environment.GetEnvironmentVariable("TEST_RECYCLE")=="1") {
+                app.SetDestination(dir);
+                WaitFor(app.SaveCurrentReport(),window);
                 window.Dispatcher.BeginInvoke(new Action(()=>{
                     var dialog=window.OwnedWindows.Cast<Wpf.Window>().Single();
                     var list=Child<Controls.ListBox>(dialog);
@@ -159,6 +161,12 @@ namespace FrameScout
                 removal.GetAwaiter().GetResult();
                 Check(!File.Exists(first.File) && !File.Exists(second.File) && File.Exists(last.File),"Only marked copies recycled");
                 Check(r.Rows.Count==1 && r.AllFrames.Count==1 && table.Items.Count==1 && last.Reference==null && !last.DeletionPriority.HasValue,"No stale comparison");
+                var stored=WorkFile.Load(Directory.GetFiles(dir,"*.framescout").Single()).Data;
+                Check(stored.History.Count==2 && stored.History.All(h=>h.Recycled) &&
+                    stored.History.Sum(h=>h.Bytes)==first.Size+second.Size,"Recycle history volume");
+                foreach(string ext in new[]{"*.csv","*.xlsx"})
+                    Check(WorkFile.Load(Directory.GetFiles(dir,ext).Single()).Data.Rows.Single().File==last.File,"Auto export after recycle");
+                dir=Path.Combine(dir,"copy");
             }
             app.SetDestination(dir);
             var save=app.SaveCurrentReport();
@@ -228,6 +236,71 @@ namespace FrameScout
             Render(two,Path.Combine(root,"resumed.png"),1150,770);
             win.Close();
             Console.WriteLine("Resume PASS");
+        }
+        static void TestSync(string root,string sample)
+        {
+            string dir=Directory.CreateDirectory(Path.Combine(root,"sync-"+Guid.NewGuid().ToString("N"))).FullName;
+            string album=Directory.CreateDirectory(Path.Combine(dir,"album")).FullName;
+            string a=Path.Combine(album,"a.png"), b=Path.Combine(album,"b.png"), c=Path.Combine(album,"c.png");
+            File.Copy(sample,a);
+            File.Copy(sample,b);
+            var data=new Scanner(new Options{Folder=album,UseAI=false},CancellationToken.None,(i,n,m)=>{}).Run();
+            Check(data.Items.Count()==2 && data.Duplicates==1 && data.Others.Count==1,"Quick catalog");
+            var name=Reports.Save(dir,data);
+            Reports.Adopt(name,data);
+            Check(data.ExcelHash!="" && data.CsvHash!="","Adopt old generated report");
+            string work=name+WorkFile.Extension;
+            new WorkFile{Folder=album,Data=data,Selected=b}.Save(work);
+            var ready=WorkFile.Load(work).Data;
+            var initial=FolderCheck.Read(ready,CancellationToken.None);
+            initial.Apply(ready);
+            Check(initial.Pending.Count==0 && !initial.Modified && ready.Items.Count()==2,"Good shots already scanned");
+            Check(FolderCheck.Offline(FileAttributes.Offline) && FolderCheck.Offline((FileAttributes)0x400000) &&
+                  !FolderCheck.Offline(FileAttributes.Archive),"Cloud states");
+            string absent=album+"-unplugged";
+            Directory.Move(album,absent);
+            var unavailable=FolderCheck.Read(ready,CancellationToken.None);
+            unavailable.Apply(ready);
+            Check(ready.History.Count==0 && unavailable.Blocked==2 && ready.Items.All(p=>!p.CanRecycle),"Unavailable album kept");
+            Directory.Move(absent,album);
+            var restored=FolderCheck.Read(ready,CancellationToken.None);
+            restored.Apply(ready);
+            Check(ready.Items.All(p=>p.CanRecycle),"Files available again");
+            File.Move(a,Path.Combine(dir,"outside.png"));
+            File.Copy(sample,c);
+            var app=new App(dir);
+            var win=app.Window;
+            win.Opacity=0; win.ShowInTaskbar=false; win.ShowActivated=false; win.Show();
+            WaitFor(app.OpenSaved(work),win);
+            var r=WorkFile.Load(work).Data;
+            Check(r.History.Count==1 && !r.History[0].Recycled && r.History[0].File==a &&
+                  r.Files==1 && r.Rows.Single().Reference==null && !r.PendingExport,"External move and history");
+            Check(((Controls.Button)win.FindName("ScanNew")).IsVisible,"Pending button");
+            foreach(var ext in new[]{".csv",".xlsx"})
+                Check(String.IsNullOrEmpty(WorkFile.Load(name+ext).Data.Rows.Single().Reference),"External move updates comparison");
+            WaitFor(app.SyncFolder(true),win);
+            r=WorkFile.Load(work).Data;
+            Check(r.Files==2 && r.Items.Count()==2 && r.Rows.Single(p=>p.File==c).Reference==b &&
+                  r.History.Count==1 && !r.PendingExport,"New file compared with previous set");
+            Check(!((Controls.Button)win.FindName("ScanNew")).IsVisible,"Pending cleared");
+            File.SetLastWriteTimeUtc(c,DateTime.UtcNow.AddMinutes(-4));
+            WaitFor(app.SyncFolder(false),win);
+            Check(!WorkFile.Load(work).Data.Rows.Single(p=>p.File==c).CanRecycle,"Changed file protected");
+            WaitFor(app.SyncFolder(true),win);
+            Check(WorkFile.Load(work).Data.Rows.Single(p=>p.File==c).CanRecycle,"Recheck changed file");
+            File.Move(c,Path.Combine(dir,"moved.png"));
+            using(File.Open(name+".xlsx",FileMode.Open,FileAccess.Read,FileShare.None))
+                WaitFor(app.SyncFolder(false),win);
+            Check(WorkFile.Load(work).Data.PendingExport,"Locked report waiting for retry");
+            WaitFor(app.SyncFolder(false),win);
+            Check(!WorkFile.Load(work).Data.PendingExport && WorkFile.Load(name+".xlsx").Data.Rows.Count==1,"Retry saved");
+            File.AppendAllText(name+".csv","user edit");
+            File.Move(b,Path.Combine(dir,"last.png"));
+            WaitFor(app.SyncFolder(false),win);
+            Check(File.ReadAllText(name+".csv").EndsWith("user edit") && WorkFile.Load(work).Data.PendingExport,"User edits protected");
+            Check(WorkFile.Load(work).Data.History.Count==3,"No duplicate events");
+            win.Close();
+            Console.WriteLine("Folder sync PASS");
         }
         static void TestDownload(string root)
         {
@@ -391,6 +464,14 @@ namespace FrameScout
                     Check(File.ReadAllBytes(cachePath).SequenceEqual(previous),"Quick cache unchanged");
                 }
                 Console.WriteLine(Reports.Save(root,detailed));
+                string added=Path.Combine(root,"added.png");
+                File.Copy(Path.Combine(folder,"дом #1.png"),added,true);
+                var previousRatings=detailed.AllFrames.Select(p=>p.DeletionPriority).ToArray();
+                var extra=new Scanner(every,CancellationToken.None,log).Run(
+                    new System.Collections.Generic.List<string>{added},detailed.Items);
+                Check(extra.Evaluated==1 && extra.Duplicates==1 && extra.Files==1 && extra.Warning=="","Incremental Qwen");
+                Check(previousRatings.SequenceEqual(detailed.AllFrames.Select(p=>p.DeletionPriority)),"Old ratings preserved");
+                Console.WriteLine("Incremental Qwen PASS");
             }
             var file=Reports.Save(root,r);
             Console.WriteLine(file);
@@ -415,6 +496,10 @@ namespace FrameScout
             showAll.IsChecked=true;
             for(int i=0;i<10;i++) Pump(window);
             Check(showAll.IsVisible && table.Items.Count==7 && table.ItemsSource==detailed.AllFrames,"All readable frames");
+            ((Controls.TextBox)window.FindName("Source")).Text=@"D:\Фото\Иллюстрации";
+            table.SelectedItem=detailed.AllFrames.First(p=>p.Name=="дубль.png");
+            table.ScrollIntoView(table.SelectedItem);
+            for(int i=0;i<10;i++) Pump(window);
             Render(app,Path.Combine(root,"every.png"),1150,770);
             showAll.IsChecked=false;
             Check(table.ItemsSource==detailed.Rows,"Return to flagged results");
@@ -449,6 +534,7 @@ namespace FrameScout
             Check(Directory.GetFiles(dest,"*.framescout").Length==1,"Session created with report");
             window.Close();
             TestResume(root,r,file);
+            TestSync(root,Path.Combine(folder,"дом #1.png"));
             Console.WriteLine("PASS");
         }
     }

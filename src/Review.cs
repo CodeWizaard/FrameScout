@@ -103,6 +103,7 @@ namespace FrameScout
                 Get<StackPanel>("Exports").IsEnabled=true;
                 Status("Excel и CSV сохранены · "+report);
                 Checkpoint();
+                Reports.Bind(report,current);
                 StartWork(report+WorkFile.Extension);
             } catch(Exception e) {
                 MessageBox.Show(Window,e.Message,"Не удалось сохранить отчёт",MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -186,7 +187,7 @@ namespace FrameScout
             try {
                 Status("Перемещение в Корзину · "+targets.Length);
                 var outcome=await RecycleOnShellThread(targets);
-                bool saved=true;
+                string saved="";
                 if(outcome.Moved.Count>0) {
                     int next=Table.Items.Cast<Photo>().Take(index).Count(p=>!outcome.Moved.Contains(p));
                     Table.ItemsSource=null;
@@ -198,11 +199,11 @@ namespace FrameScout
                         Table.ScrollIntoView(Table.SelectedItem);
                     }
                     foreach(var p in targets) if(!outcome.Moved.Contains(p)) Mark(p,true);
-                    Changed();
-                    saved=Checkpoint();
+                    ShowSync(lastCheck);
+                    saved=await PersistChanges();
                 }
                 Status("В Корзине · "+outcome.Moved.Count+"   ·   Ошибок · "+outcome.Errors.Count+
-                    (saved?"   ·   «Сохранить отчёт…» создаст обновлённые таблицы.":"   ·   Не удалось сохранить работу. Нажмите Ctrl+S."));
+                    saved);
                 if(outcome.Errors.Count>0)
                     MessageBox.Show(Window,String.Join("\n\n",outcome.Errors.Take(5))+
                         (outcome.Errors.Count>5?"\n\nПоказаны первые 5 ошибок.":""),

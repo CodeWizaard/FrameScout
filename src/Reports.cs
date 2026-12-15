@@ -6,6 +6,7 @@ using System.Text;
 using System.Xml;
 using System.Globalization;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 
 namespace FrameScout
 {
@@ -25,7 +26,7 @@ namespace FrameScout
         {
             var cells=new [] { p.Name,p.Reason,p.AI??"",p.File,p.Reference??"",p.Resolution,
                 p.Error?"":Number(p.Brightness),p.Error?"":Number(p.Sharp),p.Error?"":Number(p.Entropy),p.Error?"":p.Size.ToString(),
-                p.Error?"Ошибка чтения":"Проверить" };
+                p.Error?"Ошибка чтения":p.Blocked!=""?p.Blocked:"Проверить" };
             return rated?cells.Concat(new[]{p.DeletionPriority.ToString(),p.PriorityLabel}).ToArray():cells;
         }
         static string CsvField(string s)
@@ -37,16 +38,80 @@ namespace FrameScout
         public static string Save(string directory,Result result)
         {
             Directory.CreateDirectory(directory);
-            bool rated=result.AllFrames!=null;
             string baseName=Path.Combine(directory,"Фото_"+DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_fff"));
-            using(var f=new FileStream(baseName+".xlsx",FileMode.CreateNew,FileAccess.Write))
-            using(var zip=new ZipArchive(f,ZipArchiveMode.Create)) Workbook(zip,result.Rows,rated);
-            using(var f=new FileStream(baseName+".csv",FileMode.CreateNew,FileAccess.Write))
+            using(var f=new FileStream(baseName+".xlsx",FileMode.CreateNew,FileAccess.Write)) WriteExcel(f,result);
+            using(var f=new FileStream(baseName+".csv",FileMode.CreateNew,FileAccess.Write)) WriteCsv(f,result);
+            return baseName;
+        }
+        static void WriteExcel(Stream f,Result result)
+        {
+            using(var zip=new ZipArchive(f,ZipArchiveMode.Create,true)) Workbook(zip,result.Rows,result.AllFrames!=null);
+        }
+        static void WriteCsv(Stream f,Result result)
+        {
+            bool rated=result.AllFrames!=null;
             using(var w=new StreamWriter(f,new UTF8Encoding(true))) {
                 w.WriteLine(String.Join(";",Headers(rated).Select(CsvField)));
                 foreach(var p in result.Rows) w.WriteLine(String.Join(";",Values(p,rated).Select(CsvField)));
             }
-            return baseName;
+        }
+        static string Hash(Stream f)
+        {
+            using(var sha=SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(f));
+        }
+        static string Digest(string path)
+        {
+            using(var file=File.OpenRead(path)) return Hash(file);
+        }
+        public static void Bind(string name,Result data)
+        {
+            data.ExcelHash=Digest(name+".xlsx");
+            data.CsvHash=Digest(name+".csv");
+            data.PendingExport=false;
+        }
+        // Older work files did not have digests. Adopt only an exact generated pair.
+        // ZIP timestamps vary, so compare the uncompressed entries.
+        public static void Adopt(string name,Result data)
+        {
+            if(data.ExcelHash!="" || data.CsvHash!="" || data.Items.Any(p=>p.Imported)) return;
+            try {
+                using(var csv=new MemoryStream()) {
+                    WriteCsv(csv,data);
+                    using(var input=new MemoryStream(csv.ToArray()))
+                        if(Hash(input)!=Digest(name+".csv")) return;
+                }
+                using(var memory=new MemoryStream())
+                using(var stream=File.OpenRead(name+".xlsx"))
+                using(var existing=new ZipArchive(stream,ZipArchiveMode.Read)) {
+                    WriteExcel(memory,data);
+                    memory.Position=0;
+                    using(var expected=new ZipArchive(memory,ZipArchiveMode.Read)) {
+                        if(existing.Entries.Count!=expected.Entries.Count) return;
+                        foreach(var entry in expected.Entries) {
+                            var other=existing.GetEntry(entry.FullName);
+                            if(other==null || other.Length!=entry.Length) return;
+                            using(var a=entry.Open()) using(var b=other.Open()) if(Hash(a)!=Hash(b)) return;
+                        }
+                    }
+                }
+                Bind(name,data);
+            } catch(IOException) {} catch(InvalidDataException) {} catch(UnauthorizedAccessException) {}
+        }
+        static void Check(string path,string expected)
+        {
+            if(File.Exists(path) && (expected=="" || Digest(path)!=expected))
+                throw new InvalidDataException("Таблица изменена отдельно. Выберите «Сохранить отчёт…» для новой копии.");
+        }
+        public static void Update(string name,Result data)
+        {
+            string x=name+".xlsx",c=name+".csv";
+            Check(x,data.ExcelHash);
+            Check(c,data.CsvHash);
+            WorkFile.AtomicWrite(x,f=>WriteExcel(f,data));
+            data.ExcelHash=Digest(x);
+            WorkFile.AtomicWrite(c,f=>WriteCsv(f,data));
+            data.CsvHash=Digest(c);
+            data.PendingExport=false;
         }
         static void Part(ZipArchive z,string name,string xml)
         {
@@ -93,7 +158,7 @@ namespace FrameScout
                         string addr=((char)('A'+j)).ToString()+(i+1);
                         bool numeric=i>0 && ((j>=6 && j<=9) || j==11) && cells[j]!="";
                         bool link=false;
-                        if(i>0 && (j==0 || j==4) && cells[j]!="" && links.Count<65000 && !rows[i-1].Error) {
+                        if(i>0 && (j==0 || j==4) && cells[j]!="" && links.Count<65000 && !rows[i-1].Error && rows[i-1].Blocked=="") {
                             Uri uri;
                             if(Uri.TryCreate(j==0?cells[3]:cells[4],UriKind.Absolute,out uri) && uri.IsFile) {
                                 links.Add(addr,uri.AbsoluteUri); link=true;

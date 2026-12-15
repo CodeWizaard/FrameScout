@@ -43,6 +43,7 @@ namespace FrameScout
             if(!photo.CanRecycle) throw new IOException("Нет данных для безопасной проверки файла.");
             string path=photo.File;
             if(!File.Exists(path)) throw new IOException("Файл перемещён или недоступен.");
+            if(FolderCheck.Offline(File.GetAttributes(path))) throw new IOException("Файл доступен только в облаке. Сначала загрузите его на компьютер.");
             if(!Scanner.IsImage(path)) throw new IOException("Допускаются только файлы фотографий.");
             if(photo.Imported && String.IsNullOrEmpty(photo.Hash)) {
                 var now=new Photo {File=path};
