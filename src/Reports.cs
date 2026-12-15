@@ -15,13 +15,18 @@ namespace FrameScout
         const string Rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         const string Package="http://schemas.openxmlformats.org/package/2006/relationships";
         static readonly string[] Titles = {"Файл","Почему проверить","Оценка ИИ","Путь к файлу","Сравнить с","Размеры","Яркость 0–255","Резкость","Энтропия 0–6","Байт","Статус"};
-        static readonly int[] Widths={31,55,36,65,65,17,18,16,19,17,20};
-        static string Number(double n) { return n.ToString("0.00",CultureInfo.InvariantCulture); }
-        static string[] Values(Photo p)
+        static readonly int[] Widths={31,55,36,65,65,17,18,16,19,17,20,29,30};
+        static string[] Headers(bool rated)
         {
-            return new [] { p.Name,p.Reason,p.AI??"",p.File,p.Reference??"",p.Resolution,
+            return rated?Titles.Concat(new[]{"К удалению (0–100)","Рекомендация Qwen"}).ToArray():Titles;
+        }
+        static string Number(double n) { return n.ToString("0.00",CultureInfo.InvariantCulture); }
+        static string[] Values(Photo p,bool rated)
+        {
+            var cells=new [] { p.Name,p.Reason,p.AI??"",p.File,p.Reference??"",p.Resolution,
                 p.Error?"":Number(p.Brightness),p.Error?"":Number(p.Sharp),p.Error?"":Number(p.Entropy),p.Error?"":p.Size.ToString(),
                 p.Error?"Ошибка чтения":"Проверить" };
+            return rated?cells.Concat(new[]{p.DeletionPriority.ToString(),p.PriorityLabel}).ToArray():cells;
         }
         static string CsvField(string s)
         {
@@ -32,13 +37,14 @@ namespace FrameScout
         public static string Save(string directory,Result result)
         {
             Directory.CreateDirectory(directory);
+            bool rated=result.AllFrames!=null;
             string baseName=Path.Combine(directory,"Фото_"+DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_fff"));
             using(var f=new FileStream(baseName+".xlsx",FileMode.CreateNew,FileAccess.Write))
-            using(var zip=new ZipArchive(f,ZipArchiveMode.Create)) Workbook(zip,result.Rows);
+            using(var zip=new ZipArchive(f,ZipArchiveMode.Create)) Workbook(zip,result.Rows,rated);
             using(var f=new FileStream(baseName+".csv",FileMode.CreateNew,FileAccess.Write))
             using(var w=new StreamWriter(f,new UTF8Encoding(true))) {
-                w.WriteLine(String.Join(";",Titles.Select(CsvField)));
-                foreach(var p in result.Rows) w.WriteLine(String.Join(";",Values(p).Select(CsvField)));
+                w.WriteLine(String.Join(";",Headers(rated).Select(CsvField)));
+                foreach(var p in result.Rows) w.WriteLine(String.Join(";",Values(p,rated).Select(CsvField)));
             }
             return baseName;
         }
@@ -50,8 +56,9 @@ namespace FrameScout
         {
             return XmlWriter.Create(z.CreateEntry(name).Open(),new XmlWriterSettings {CloseOutput=true,Encoding=new UTF8Encoding(false)});
         }
-        static void Workbook(ZipArchive z,List<Photo> rows)
+        static void Workbook(ZipArchive z,List<Photo> rows,bool rated)
         {
+            var headers=Headers(rated);
             Part(z,"[Content_Types].xml",@"<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>
 <Default Extension='rels' ContentType='application/vnd.openxmlformats-package.relationships+xml'/>
 <Default Extension='xml' ContentType='application/xml'/>
@@ -77,14 +84,14 @@ namespace FrameScout
                 w.WriteStartElement("worksheet",Sheet);
                 w.WriteAttributeString("xmlns","r",null,Rel);
                 w.WriteRaw("<sheetViews><sheetView workbookViewId='0'><pane ySplit='1' topLeftCell='A2' activePane='bottomLeft' state='frozen'/></sheetView></sheetViews><cols>");
-                for(int c=0;c<Widths.Length;c++) w.WriteRaw(String.Format("<col min='{0}' max='{0}' width='{1}' customWidth='1'/>",c+1,Widths[c]));
+                for(int c=0;c<headers.Length;c++) w.WriteRaw(String.Format("<col min='{0}' max='{0}' width='{1}' customWidth='1'/>",c+1,Widths[c]));
                 w.WriteRaw("</cols><sheetData>");
                 for(int i=0;i<=rows.Count;i++) {
-                    var cells=i==0?Titles:Values(rows[i-1]);
+                    var cells=i==0?headers:Values(rows[i-1],rated);
                     w.WriteRaw("<row r='"+(i+1)+"' ht='"+(i==0?"28":"22")+"' customHeight='1'>");
                     for(int j=0;j<cells.Length;j++) {
                         string addr=((char)('A'+j)).ToString()+(i+1);
-                        bool numeric=i>0 && j>=6 && j<=9 && cells[j]!="";
+                        bool numeric=i>0 && ((j>=6 && j<=9) || j==11) && cells[j]!="";
                         bool link=false;
                         if(i>0 && (j==0 || j==4) && cells[j]!="" && links.Count<65000 && !rows[i-1].Error) {
                             Uri uri;
@@ -103,7 +110,7 @@ namespace FrameScout
                     }
                     w.WriteRaw("</row>");
                 }
-                w.WriteRaw("</sheetData><autoFilter ref='A1:K"+(rows.Count+1)+"'/>");
+                w.WriteRaw("</sheetData><autoFilter ref='A1:"+(char)('A'+headers.Length-1)+(rows.Count+1)+"'/>");
                 if(links.Count!=0) {
                     w.WriteRaw("<hyperlinks>");
                     foreach(var l in links) w.WriteRaw("<hyperlink ref='"+l.Key+"' r:id='r"+l.Key+"'/>");

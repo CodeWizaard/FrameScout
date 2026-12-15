@@ -36,7 +36,11 @@
      </Canvas></Viewbox>
     </Border>
     <TextBlock Text="FrameScout" FontSize="23" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-    <Border Background="#EAF8F2" CornerRadius="16" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="13,6">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Name="WorkActions">
+     <Button Name="OpenWork" Content="Открыть отчёт…" ToolTip="Открыть работу FrameScout или таблицу · Ctrl+O"/>
+     <Button Name="SaveWork" Content="Сохранить работу…" Margin="8,0,0,0" IsEnabled="False" ToolTip="Сохранить отдельную копию с отметками и текущим снимком · Ctrl+S"/>
+    </StackPanel>
+    <Border Background="#EAF8F2" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0" Padding="13,6">
      <StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#168766" Margin="0,0,8,0"/><TextBlock Text="Локально на этом ПК" Foreground="#11654C" FontWeight="SemiBold" FontSize="13"/></StackPanel>
     </Border>
    </DockPanel>
@@ -68,16 +72,24 @@
        <TextBlock Style="{StaticResource muted}" Margin="0,9,0,0" Text="Проверим резкость, свет, количество деталей, повторы и ошибки чтения."/>
        <Border Height="1" Background="#E3E9F2" Margin="0,16"/>
        <CheckBox Name="UseAI" IsChecked="True" FontWeight="SemiBold" Content="Анализ с Qwen3.5-9B"/>
-       <TextBlock Name="AIInfo" Style="{StaticResource muted}" Margin="0,7,0,0" Text="Сюжет, закрытые глаза, мимика и выбор лучшего кадра в серии."/>
+       <StackPanel Name="SetupAI" Visibility="Collapsed" Margin="0,8,0,0">
+        <TextBlock Name="SetupHint" Style="{StaticResource muted}" Text="Один раз с Hugging Face. После загрузки ИИ работает без интернета."/>
+        <ProgressBar Name="ModelProgress" Visibility="Collapsed" Height="5" Margin="0,9,0,0" Foreground="#275BDB" Background="#E0E6F0" BorderThickness="0"/>
+        <Button Name="GetModel" Content="Скачать Qwen · 6,55 ГБ" Margin="0,9,0,0" Background="#275BDB" BorderBrush="#275BDB" Foreground="White"/>
+       </StackPanel>
+       <StackPanel Name="ModelOptions">
        <StackPanel IsEnabled="{Binding IsChecked, ElementName=UseAI}">
-        <CheckBox Name="Detail" Content="Больше деталей для ИИ" Margin="0,12,0,0" ToolTip="Увеличить длинную сторону с 448 до 704 пикселей. Полезно для групповых портретов, но медленнее."/>
-        <TextBlock Text="Что важно сохранить?" FontWeight="SemiBold" Margin="0,16,0,7"/>
+        <CheckBox Name="EveryFrame" Content="Каждый кадр через Qwen" Margin="0,10,0,0" ToolTip="Отдельный запрос на каждый читаемый файл, включая дубли и однотонные снимки. Занимает больше времени."/>
+        <TextBlock Name="AIInfo" Style="{StaticResource muted}" Margin="0,6,0,0" Text="Сюжет, закрытые глаза, мимика и выбор лучшего кадра в серии."/>
+        <CheckBox Name="Detail" Content="Больше деталей для ИИ" Margin="0,9,0,0" ToolTip="Увеличить длинную сторону с 448 до 704 пикселей. Полезно для групповых портретов, но медленнее."/>
+        <TextBlock Text="Что важно сохранить?" FontWeight="SemiBold" Margin="0,12,0,7"/>
         <Border Background="#F8FAFD" BorderThickness="1" BorderBrush="#D7E0ED" CornerRadius="8" Padding="9" Height="90">
          <Grid>
           <TextBlock Name="Hint" Style="{StaticResource muted}" Text="Например, оставлять даже тёмные фото со сцены, если видны лица" IsHitTestVisible="False" Margin="2,1"/>
           <TextBox Name="Context" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="480" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
          </Grid>
         </Border>
+       </StackPanel>
        </StackPanel>
        <Border Height="1" Background="#E3E9F2" Margin="0,16"/>
        <TextBlock Text="Отчёты Excel и CSV" FontWeight="SemiBold"/>
@@ -95,7 +107,8 @@
         <Button Name="Csv" Content="CSV" Padding="14,6" Margin="7,0,0,0" ToolTip="Открыть CSV"/>
         <Button Name="Show" Content="Папка" Padding="14,6" Margin="7,0,0,0" ToolTip="Показать отчёты в проводнике"/>
        </StackPanel>
-       <TextBlock Name="Heading" Text="На проверку" Style="{StaticResource title}" VerticalAlignment="Center"/>
+       <CheckBox Name="ShowAll" Content="Все кадры" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,14,0" Visibility="Collapsed" ToolTip="Показать все читаемые снимки. В отчётах останутся только замечания и ошибки."/>
+       <TextBlock Name="Heading" Text="На проверку" Style="{StaticResource title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
       <StackPanel Name="Empty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12">
        <Viewbox Height="120" Margin="0,0,0,17">
@@ -113,17 +126,46 @@
          <Path Stroke="White" StrokeThickness="3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M124,90 L129,95 L139,84"/>
         </Canvas>
        </Viewbox>
-       <TextBlock Name="EmptyTitle" Text="Выберите папку с фотографиями" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-       <TextBlock Name="EmptyText" Style="{StaticResource muted}" Margin="0,9,0,0" MaxWidth="395" FontSize="14" LineHeight="21" TextAlignment="Center" Text="Здесь появятся снимки, которые стоит пересмотреть, и причины отбора. Оригиналы останутся без изменений."/>
+       <TextBlock Name="EmptyTitle" Text="Уже есть готовый отчёт?" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+       <TextBlock Name="EmptyText" Style="{StaticResource muted}" Margin="0,9,0,0" MaxWidth="395" FontSize="14" LineHeight="21" TextAlignment="Center" Text="Откройте сохранённую работу, Excel или CSV из FrameScout. Повторный запуск Qwen не потребуется."/>
+       <StackPanel Name="Welcome" Margin="0,14,0,0" HorizontalAlignment="Center">
+        <Button Name="Resume" Content="Продолжить работу" Visibility="Collapsed" Background="#275BDB" BorderBrush="#275BDB" Foreground="White" Margin="0,0,0,9"/>
+        <StackPanel Orientation="Horizontal">
+         <Button Name="WelcomeOpen" Content="Открыть отчёт…" Margin="0,0,8,0"/>
+         <Button Name="WelcomeNew" Content="Новая проверка"/>
+        </StackPanel>
+       </StackPanel>
       </StackPanel>
       <Grid Name="Results" Grid.Row="1" Visibility="Collapsed" Margin="0,15,0,9">
        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="8"/><RowDefinition Height="1.1*"/></Grid.RowDefinitions>
-       <DataGrid Name="Rows" IsReadOnly="True" CanUserAddRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" RowHeight="36" SelectionUnit="FullRow" SelectionMode="Single" AutoGenerateColumns="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" Background="White" BorderThickness="0" HeadersVisibility="Column" Foreground="#223958" FontSize="13">
+       <DataGrid Name="Rows" IsReadOnly="True" CanUserDeleteRows="False" CanUserAddRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" RowHeight="36" SelectionUnit="FullRow" SelectionMode="Single" AutoGenerateColumns="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" Background="White" BorderThickness="0" HeadersVisibility="Column" Foreground="#223958" FontSize="13">
         <DataGrid.Resources>
          <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E3EDFF"/><SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#164EB8"/>
         </DataGrid.Resources>
         <DataGrid.Columns>
+         <DataGridTemplateColumn Header="✓" Width="40" CanUserResize="False" CanUserSort="False">
+          <DataGridTemplateColumn.CellTemplate>
+           <DataTemplate>
+            <CheckBox IsChecked="{Binding Marked,Mode=OneWay}" IsEnabled="{Binding CanRecycle}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="Отметить для удаления" AutomationProperties.Name="{Binding Name}"/>
+           </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+         </DataGridTemplateColumn>
          <DataGridTextColumn Header="Файл" Binding="{Binding Name}" Width="1.1*" ElementStyle="{StaticResource cell}"/>
+         <DataGridTextColumn x:Name="PriorityColumn" Header="К удалению" Binding="{Binding DeletionPriority}" Width="115" Visibility="Collapsed">
+          <DataGridTextColumn.ElementStyle>
+           <Style TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#176B55"/>
+            <Setter Property="ToolTip" Value="{Binding PriorityText}"/>
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding PriorityLabel}" Value="Проверить вручную"><Setter Property="Foreground" Value="#925500"/></DataTrigger>
+             <DataTrigger Binding="{Binding PriorityLabel}" Value="Кандидат на удаление"><Setter Property="Foreground" Value="#B42F3C"/></DataTrigger>
+             <DataTrigger Binding="{Binding PriorityLabel}" Value="Оценка спорная"><Setter Property="Foreground" Value="#526987"/></DataTrigger>
+            </Style.Triggers>
+           </Style>
+          </DataGridTextColumn.ElementStyle>
+         </DataGridTextColumn>
          <DataGridTextColumn Header="Почему проверить" Binding="{Binding Reason}" Width="1.8*" ElementStyle="{StaticResource cell}"/>
          <DataGridTextColumn Header="Оценка ИИ" Binding="{Binding AI}" Width="1.1*" ElementStyle="{StaticResource cell}"/>
         </DataGrid.Columns>
@@ -131,12 +173,19 @@
        <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Center" Height="4" Background="#E8EDF4"/>
        <Grid Grid.Row="2" Margin="0,8,0,4">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
-        <Border Background="#EFF3F9" CornerRadius="10" Padding="5">
-         <Grid><TextBlock Name="PreviewHint" Text="Нет превью" Style="{StaticResource muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image Name="PhotoPreview" Stretch="Uniform"/></Grid>
+        <Border Name="PreviewArea" Background="#EFF3F9" CornerRadius="10" Padding="5" Cursor="Hand" Focusable="True" ToolTip="Нажмите, чтобы отметить снимок или снять отметку">
+         <Grid>
+          <TextBlock Name="PreviewHint" Text="Нет превью" Style="{StaticResource muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Image Name="PhotoPreview" Stretch="Uniform"/>
+          <Border Name="PreviewMark" IsHitTestVisible="False" VerticalAlignment="Top" HorizontalAlignment="Left" Background="#F8FFFFFF" CornerRadius="6" Padding="6" Margin="4">
+           <CheckBox IsChecked="{Binding SelectedItem.Marked,ElementName=Rows,Mode=OneWay}" Focusable="False"/>
+          </Border>
+         </Grid>
         </Border>
         <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="16,0,0,0">
          <StackPanel>
           <TextBlock Name="FileName" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Name="Priority" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed" ToolTip="Приоритет проверки перед удалением, от 0 до 100. Решение за вами."/>
           <TextBlock Name="Explanation" Margin="0,6,0,4" TextWrapping="Wrap"/>
           <TextBlock Name="Meta" Style="{StaticResource muted}"/>
           <WrapPanel Margin="0,9,0,0">
@@ -148,6 +197,12 @@
        </Grid>
       </Grid>
       <StackPanel Grid.Row="2">
+       <DockPanel Name="ReviewActions" Visibility="Collapsed" Margin="0,0,0,10">
+        <Button Name="SaveReport" DockPanel.Dock="Left" Content="Сохранить отчёт…" FontSize="13" Padding="12,7" ToolTip="Выбрать папку и сохранить текущий список в Excel и CSV"/>
+        <Button Name="Recycle" DockPanel.Dock="Right" Content="Удалить" FontSize="13" Padding="13,7" Background="#FFF1F1" Foreground="#AE2634" BorderBrush="#F0C0C7" ToolTip="Переместить в Корзину · Delete или Backspace"/>
+        <Button Name="ClearMarks" DockPanel.Dock="Right" Content="Снять отметки" Margin="0,0,8,0" FontSize="13" Padding="10,7" Visibility="Collapsed"/>
+        <TextBlock Name="SelectionNote" FontSize="13" Foreground="#5B6E88" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0"/>
+       </DockPanel>
        <ProgressBar Name="Progress" Height="4" BorderThickness="0" Foreground="#275BDB" Background="#EBF0F7" Visibility="Collapsed" Margin="0,0,0,10"/>
        <Border BorderBrush="#E4EAF3" BorderThickness="0,1,0,0" Padding="0,11,0,0">
         <TextBlock Name="Status" Text="JPG, PNG, BMP, TIFF, GIF, HEIC, WebP и AVIF при наличии кодеков" FontSize="13" Foreground="#566C89" TextTrimming="CharacterEllipsis"/>

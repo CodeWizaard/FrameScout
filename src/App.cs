@@ -13,17 +13,20 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("FrameScout")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyProduct("FrameScout")]
 [assembly: AssemblyDescription("Локальный отбор фотографий для Windows")]
 
 namespace FrameScout
 {
-    sealed class App
+    sealed partial class App
     {
         public readonly Window Window;
         static readonly string Local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PhotoCheck");
         string destination=Path.Combine(Local,"Reports"), report, previewPath;
         CancellationTokenSource cancel;
+        Result current;
         bool closing, comparing;
         int previewVersion;
         readonly Stopwatch clock=new Stopwatch();
@@ -42,22 +45,31 @@ namespace FrameScout
                 var app=new Application();
                 var view=new App();
                 if(args.Length==1 && Directory.Exists(args[0])) view.Input("Source").Text=Path.GetFullPath(args[0]);
+                else if(args.Length==1 && File.Exists(args[0]))
+                    view.Window.Loaded+=async (s,e)=>await view.OpenSaved(Path.GetFullPath(args[0]));
                 app.Run(view.Window);
             } catch(Exception e) { MessageBox.Show(e.GetBaseException().Message,"FrameScout",MessageBoxButton.OK,MessageBoxImage.Error); }
         }
 
-        public App()
+        public App(string stateDirectory=null)
         {
             using(var file=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window=(Window)XamlReader.Load(file);
             Window.Height=Math.Min(Window.Height,SystemParameters.WorkArea.Height);
             Window.Width=Math.Min(Window.Width,SystemParameters.WorkArea.Width);
             SetDestination(destination);
-            if(!Vision.Available) {
-                Get<CheckBox>("UseAI").IsChecked=false;
-                Text("AIInfo").Text="Не найдены файлы Qwen или движок. Доступна базовая проверка.";
-                Text("AIInfo").ToolTip=Vision.ModelDir;
-            }
+            string quickInfo=Text("AIInfo").Text;
+            Get<CheckBox>("EveryFrame").Checked+=(s,e)=>{
+                Visible("Detail",false);
+                Text("AIInfo").Text="Рейтинг на удаление от 0 до 100. Каждый файл отдельно, включая дубли. До 704 пикселей, без кэша.";
+            };
+            Get<CheckBox>("EveryFrame").Unchecked+=(s,e)=>{
+                Visible("Detail",true);
+                Text("AIInfo").Text=quickInfo;
+            };
+            Get<CheckBox>("ShowAll").Checked+=(s,e)=>DisplayRows();
+            Get<CheckBox>("ShowAll").Unchecked+=(s,e)=>DisplayRows();
+            SetupModel();
             Input("Source").TextChanged+=(s,e)=>Visible("SourceHint",Input("Source").Text.Length==0);
             Input("Context").TextChanged+=(s,e)=>Visible("Hint",Input("Context").Text.Length==0);
             Btn("Browse").Click+=(s,e)=>Pick(false);
@@ -68,20 +80,25 @@ namespace FrameScout
             Btn("Show").Click+=(s,e)=>Open(report+".xlsx",true);
             Btn("Locate").Click+=(s,e)=>Open(previewPath,true);
             Btn("Compare").Click+=(s,e)=>Preview(!comparing);
-            Table.SelectionChanged+=(s,e)=>Preview(false);
-            Table.MouseDoubleClick+=(s,e)=>{ if(previewPath!=null) Open(previewPath,true); };
+            SetupReview();
+            SetupWork(stateDirectory??Local);
             Window.PreviewDragOver+=(s,e)=>{
                 e.Effects=cancel==null && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;
                 e.Handled=true;
             };
-            Window.PreviewDrop+=(s,e)=>{
+            Window.PreviewDrop+=async (s,e)=>{
                 var items=e.Data.GetData(DataFormats.FileDrop) as string[];
-                if(cancel==null && items!=null && items.Length==1 && Directory.Exists(items[0])) Input("Source").Text=items[0];
-                else Status("Перетащите одну папку с фотографиями.");
                 e.Handled=true;
+                if(cancel!=null || reviewBusy) return;
+                if(items!=null && items.Length==1 && Directory.Exists(items[0])) Input("Source").Text=items[0];
+                else if(items!=null && items.Length==1 && WorkFile.Supported(items[0])) await OpenSaved(items[0]);
+                else Status("Перетащите одну папку с фотографиями, работу или отчёт FrameScout.");
             };
             Window.Closing+=(s,e)=>{
+                if(reviewBusy) { e.Cancel=true; return; }
                 if(cancel!=null) { e.Cancel=true; closing=true; Stop(); }
+                else if(!LeaveWork()) e.Cancel=true;
+                if(!e.Cancel && download!=null) download.Cancel();
             };
         }
         internal void SetDestination(string path)
@@ -90,7 +107,7 @@ namespace FrameScout
             Text("Destination").Text=path==Path.Combine(Local,"Reports")?@"%LOCALAPPDATA%\PhotoCheck\Reports":path;
             Text("Destination").ToolTip=path;
         }
-        void Pick(bool output)
+        bool Pick(bool output)
         {
             using(var d=new Forms.FolderBrowserDialog {
                 Description=output?"Где сохранить таблицы Excel и CSV?":"Папка с фотографиями",
@@ -98,9 +115,10 @@ namespace FrameScout
             }) {
                 string start=output?destination:Input("Source").Text;
                 if(Directory.Exists(start)) d.SelectedPath=start;
-                if(d.ShowDialog()!=Forms.DialogResult.OK) return;
+                if(d.ShowDialog()!=Forms.DialogResult.OK) return false;
                 if(output) SetDestination(d.SelectedPath);
                 else Input("Source").Text=d.SelectedPath;
+                return true;
             }
         }
         void Open(string path,bool locate)
@@ -122,12 +140,16 @@ namespace FrameScout
             var p=Table.SelectedItem as Photo;
             Get<Image>("PhotoPreview").Source=null;
             previewPath=null;
+            comparing=p!=null && other && !String.IsNullOrEmpty(p.Reference);
+            Changed();
+            RefreshReview();
             if(p==null) return;
-            comparing=other && !String.IsNullOrEmpty(p.Reference);
             previewPath=comparing?p.Reference:p.File;
             string file=previewPath;
             Text("FileName").Text=Path.GetFileName(file);
             Text("FileName").ToolTip=file;
+            Visible("Priority",!comparing && p.DeletionPriority.HasValue);
+            Text("Priority").Text=p.PriorityText;
             Text("Explanation").Text=comparing?"Кадр для сравнения с «"+p.Name+"»":p.Reason;
             Text("Meta").Text=comparing?file:String.Join("   ",p.Resolution,p.AI??"");
             Btn("Compare").Content=comparing?"Назад":"Сравнить";
@@ -152,7 +174,10 @@ namespace FrameScout
         }
         void Busy(bool busy)
         {
-            Get<Border>("Settings").IsEnabled=Btn("Browse").IsEnabled=Input("Source").IsEnabled=!busy;
+            Get<StackPanel>("WorkActions").IsEnabled=!busy;
+            Get<CheckBox>("Recursive").IsEnabled=Btn("Change").IsEnabled=Btn("Browse").IsEnabled=Input("Source").IsEnabled=!busy;
+            Get<StackPanel>("ModelOptions").IsEnabled=!busy;
+            Get<CheckBox>("UseAI").IsEnabled=!busy && Vision.Available;
             Visible("Progress",busy);
             Btn("Run").IsEnabled=true;
             Btn("Run").Content=busy?"Остановить":"Начать проверку";
@@ -160,6 +185,7 @@ namespace FrameScout
         }
         void Notice(string title,string body)
         {
+            Visible("Welcome",false);
             Visible("Empty",true);
             Visible("Results",false);
             Text("EmptyTitle").Text=title;
@@ -167,29 +193,56 @@ namespace FrameScout
         }
         public void Present(Result r,string path)
         {
+            Btn("SaveWork").IsEnabled=true;
+            Visible("Welcome",false);
             report=path;
             Get<StackPanel>("Exports").IsEnabled=report!=null;
-            Text("Heading").Text="На проверку · "+r.Rows.Count;
-            Table.ItemsSource=r.Rows;
-            if(r.Rows.Count==0)
+            current=null;
+            Get<DataGridColumn>("PriorityColumn").Visibility=r.AllFrames==null?Visibility.Collapsed:Visibility.Visible;
+            Get<CheckBox>("ShowAll").IsChecked=false;
+            Visible("ShowAll",r.AllFrames!=null && r.AllFrames.Count>0);
+            current=r;
+            Visible("ReviewActions",true);
+            DisplayRows();
+            string coverage=r.AllFrames==null?"ИИ "+r.Evaluated+"   ·   Из кэша "+r.Cached:"Qwen "+r.Evaluated+" из "+r.AllFrames.Count;
+            Status(coverage+"   ·   Файлов "+r.Files+"   ·   Дублей "+r.Duplicates+"   ·   Ошибок "+r.Errors+"   ·   "+clock.Elapsed.ToString(@"hh\:mm\:ss"));
+        }
+        void DisplayRows()
+        {
+            var r=current;
+            if(r==null) return;
+            ClearMarks();
+            bool all=Option("ShowAll") && r.AllFrames!=null;
+            var rows=all?r.AllFrames:r.Rows;
+            Text("Heading").Text=(all?"Все кадры · ":"На проверку · ")+rows.Count;
+            Table.ItemsSource=rows;
+            RefreshReview();
+            if(rows.Count==0)
                 Notice(r.Files==0?"Фотографии не найдены":"Нет замечаний",r.Files==0?"Проверьте выбранную папку, форматы и настройку подпапок.":"По выбранным критериям подозрительных снимков нет.");
             else {
                 Visible("Empty",false);
                 Visible("Results",true);
                 Table.SelectedIndex=0;
             }
-            Status("Файлов "+r.Files+"   ·   Дублей "+r.Duplicates+"   ·   Ошибок "+r.Errors+"   ·   ИИ "+r.Evaluated+"   ·   Из кэша "+r.Cached+"   ·   "+clock.Elapsed.ToString(@"hh\:mm\:ss"));
         }
         public async Task Scan()
         {
+            if(reviewBusy) return;
             if(cancel!=null) { Stop(); return; }
             string folder=Input("Source").Text.Trim().Trim('"');
             if(!Directory.Exists(folder)) { Status("Укажите доступную папку с фотографиями."); Input("Source").Focus(); return; }
-            var options=new Options { Folder=folder,Recursive=Option("Recursive"),UseAI=Option("UseAI"),
+            if(!LeaveWork()) return;
+            workPath=null;
+            Btn("SaveWork").IsEnabled=false;
+            var options=new Options { Folder=folder,Recursive=Option("Recursive"),UseAI=Option("UseAI"),EveryFrame=Option("UseAI") && Option("EveryFrame"),
                 Cache=Path.Combine(Local,"Cache"),Context=Input("Context").Text.Trim(),Edge=Option("Detail")?704:448 };
             var source=cancel=new CancellationTokenSource();
             Busy(true);
             clock.Restart();
+            ClearMarks();
+            current=null;
+            Visible("ReviewActions",false);
+            Visible("ShowAll",false);
             Table.ItemsSource=null;
             Get<StackPanel>("Exports").IsEnabled=false;
             Text("Heading").Text="Проверка";
@@ -231,12 +284,14 @@ namespace FrameScout
                 Present(r,saved);
                 if(saved==null) Status("Проверка завершена. Отчёты не сохранены.");
                 if(saved!=null) Text("Status").ToolTip=Text("Status").Text+"\n"+saved+".xlsx\n"+saved+".csv";
+                StartWork(saved==null?Path.Combine(Path.GetDirectoryName(lastIndex),Guid.NewGuid().ToString("N")+WorkFile.Extension):saved+WorkFile.Extension);
                 if(!closing && r.Warning!="") {
                     Status("Внимание · "+r.Warning);
                     MessageBox.Show(Window,r.Warning,"Проверка завершена с предупреждением",MessageBoxButton.OK,MessageBoxImage.Warning);
                 }
             } catch(OperationCanceledException) {
-                Notice("Проверка остановлена","Завершённые оценки ИИ сохранятся в кэше.");
+                Notice("Проверка остановлена",options.EveryFrame?"В этом режиме Qwen при следующем запуске проверит все кадры заново.":
+                    options.UseAI?"Завершённые оценки ИИ сохранятся в кэше.":"Оригиналы остались без изменений.");
                 Status("Новые отчёты не создавались.");
             } catch(Exception e) {
                 Notice("Проверка прервана",e.GetBaseException().Message);

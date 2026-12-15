@@ -4,6 +4,8 @@
 *.pdb
 *.zip
 *.gguf
+*.part
+*.tmp
 .env
 .env.*
 /.vs/
@@ -14,6 +16,9 @@
 /.test/
 /Reports/
 /Cache/
+*.framescout
+LastWork.txt
+ratings-v1.txt
 *.xlsx
 *.csv
 *.log

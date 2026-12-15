@@ -7,13 +7,35 @@ using System.Linq;
 
 namespace FrameScout
 {
-    sealed class Photo
+    sealed class Photo : System.ComponentModel.INotifyPropertyChanged
     {
+        bool marked;
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        public bool CanRecycle { get { return !Error && (!String.IsNullOrEmpty(Hash) || (Imported && Size>0)); } }
+        public bool Imported;
+        public bool Marked {
+            get { return marked; }
+            set {
+                if(value==marked || (value && !CanRecycle)) return;
+                marked=value;
+                var handler=PropertyChanged;
+                if(handler!=null) handler(this,new System.ComponentModel.PropertyChangedEventArgs("Marked"));
+            }
+        }
         public string File { get; set; }
         public string Name { get { return Path.GetFileName(File); } }
         public string Reason { get { return String.Join(" · ",Flags); } }
         public string Reference { get; set; }
         public string AI { get; set; }
+        public int? DeletionPriority { get; set; }
+        public string PriorityLabel {
+            get {
+                if(!DeletionPriority.HasValue) return "";
+                if(Score<0) return "Оценка спорная";
+                return DeletionPriority>=80?"Кандидат на удаление":DeletionPriority>=40?"Проверить вручную":"Скорее сохранить";
+            }
+        }
+        public string PriorityText { get { return DeletionPriority.HasValue?DeletionPriority+" / 100 · "+PriorityLabel:""; } }
         public string Resolution { get { return Width==0?"":Width+" × "+Height; } }
         public string Hash;
         public long Size;
@@ -60,15 +82,34 @@ namespace FrameScout
     sealed class Options
     {
         public string Folder,Cache,Context="";
-        public bool Recursive=true,UseAI=true;
+        public bool Recursive=true,UseAI=true,EveryFrame;
         public int Edge=448;
     }
     sealed class Result
     {
         public readonly List<Photo> Rows=new List<Photo>();
+        public List<Photo> AllFrames;
         public int Files,Errors,Duplicates,Cached,Evaluated,Groups;
         public double LoadSeconds;
         public string Warning="";
+
+        public void RemoveRecycled(HashSet<Photo> moved)
+        {
+            var paths=new HashSet<string>(moved.Select(p=>p.File),StringComparer.OrdinalIgnoreCase);
+            Rows.RemoveAll(moved.Contains);
+            if(AllFrames!=null) AllFrames.RemoveAll(moved.Contains);
+            foreach(var p in Rows) {
+                if(p.Reference==null || !paths.Contains(p.Reference)) continue;
+                p.Reference=null;
+                if(p.Flags.Remove("Точная копия")) {
+                    // The duplicate recommendation depended on a copy that no longer exists here.
+                    p.DeletionPriority=null;
+                    p.AI="Нужна повторная проверка";
+                }
+                p.Flags.Remove("Похожий кадр");
+                p.Flags.Add("Кадр для сравнения удалён");
+            }
+        }
     }
     sealed class Scanner
     {
@@ -77,6 +118,7 @@ namespace FrameScout
         readonly Action<int,int,string> update;
         readonly Result result=new Result();
         static readonly HashSet<string> Ext=new HashSet<string>(".jpg .jpeg .jpe .jfif .png .bmp .tif .tiff .webp .heic .heif .avif .gif".Split(' '),StringComparer.OrdinalIgnoreCase);
+        public static bool IsImage(string path) { return Ext.Contains(Path.GetExtension(path)); }
         public Scanner(Options opt,CancellationToken token,Action<int,int,string> update)
         {
             this.opt=opt; this.token=token; this.update=update;
@@ -144,13 +186,47 @@ namespace FrameScout
             return groups;
         }
 
+        void EvaluateEveryFrame(List<Photo> frames)
+        {
+            string firstError=null;
+            bool available=true;
+            // A separate request per file, including exact copies, without reading or writing ratings.
+            using(var vision=new Vision(opt.Cache,opt.Context,704,token,false)) {
+                for(int index=0;index<frames.Count;index++) {
+                    token.ThrowIfCancellationRequested();
+                    var frame=frames[index];
+                    if(available) {
+                        try {
+                            var codes=vision.Rate(new List<Photo>{frame},message=>update(index,frames.Count,message));
+                            frame.Apply(codes[0],!String.IsNullOrWhiteSpace(opt.Context));
+                            if(frame.Score<0) frame.Flags.Add("Неоднозначная оценка Qwen");
+                        } catch(Exception e) {
+                            token.ThrowIfCancellationRequested();
+                            if(firstError==null) firstError=frame.Name+" · "+e.Message;
+                            // A bad image or malformed answer must not skip the next file.
+                            available=vision.Ready;
+                        }
+                    }
+                    if(frame.AI==null) {
+                        frame.AI="Нет оценки Qwen";
+                        frame.Flags.Add(frame.AI);
+                    }
+                    update(index+1,frames.Count,"Qwen · оценено "+vision.Evaluated+" из "+frames.Count);
+                }
+                result.Evaluated=vision.Evaluated;
+                result.LoadSeconds=vision.LoadSeconds;
+            }
+            if(firstError!=null)
+                result.Warning="Qwen оценил "+result.Evaluated+" из "+frames.Count+" читаемых снимков. Файлы без оценки отмечены в таблице. Первая ошибка · "+firstError;
+        }
+
         public Result Run()
         {
             update(0,0,"Поиск фотографий…");
             var files=ListFiles();
             result.Files=files.Count;
-            var unique=new List<Photo>();
-            var hashes=new Dictionary<string,Photo>();
+            bool every=opt.UseAI && opt.EveryFrame;
+            var frames=new List<Photo>();
             int i=0;
             foreach(string path in files) {
                 token.ThrowIfCancellationRequested();
@@ -161,16 +237,29 @@ namespace FrameScout
                     Error(path,"Не удалось прочитать. Проверьте файл и кодек. "+e.Message);
                     continue;
                 }
+                frames.Add(p);
+            }
+            var hashes=new Dictionary<string,Photo>();
+            foreach(var p in frames) {
                 Photo first;
-                if(hashes.TryGetValue(p.Hash,out first)) {
-                    p.Reference=first.File;
+                if(hashes.TryGetValue(p.Hash,out first)) p.Reference=first.File;
+                else hashes.Add(p.Hash,p);
+            }
+            if(every) {
+                EvaluateEveryFrame(frames);
+                result.AllFrames=frames;
+            }
+            var unique=new List<Photo>();
+            foreach(var p in frames) {
+                token.ThrowIfCancellationRequested();
+                if(p.Reference!=null) {
                     p.Flags.Add("Точная копия");
                     result.Rows.Add(p);
                     result.Duplicates++;
                 } else {
-                    hashes.Add(p.Hash,p);
                     if (p.Entropy<0.01 && p.Sharp<1) {
-                        p.AI="Однотонный фон · без ИИ";
+                        if(!every) p.AI="Однотонный фон · без ИИ";
+                        else if(p.Flags.Count==0) p.Flags.Add("Однотонный фон");
                         result.Rows.Add(p);
                     } else unique.Add(p);
                 }
@@ -178,8 +267,8 @@ namespace FrameScout
             update(0,0,"Сравнение похожих кадров…");
             var groups=Group(unique);
             int done=0;
-            bool active=opt.UseAI;
-            using(var vision=new Vision(opt.Cache,opt.Context,opt.Edge,token,opt.UseAI)) {
+            bool active=opt.UseAI && !every;
+            using(var vision=active?new Vision(opt.Cache,opt.Context,opt.Edge,token,true):null) {
                 foreach(var group in groups) {
                     token.ThrowIfCancellationRequested();
                     if(group.Count>1) result.Groups++;
@@ -202,14 +291,22 @@ namespace FrameScout
                             p.Flags.Add("Похожий кадр");
                             p.Reference=best.File;
                         }
+                        if(p.Flags.Count==0 && p.DeletionPriority>=40) p.Flags.Add("Проверить по рейтингу Qwen");
                         if(p.Flags.Count!=0) result.Rows.Add(p);
                     }
                 }
-                result.Cached=vision.Cached; result.Evaluated=vision.Evaluated; result.LoadSeconds=vision.LoadSeconds;
-                if(vision.CacheError) result.Warning+=" Кэш оценок недоступен.";
+                if(vision!=null) {
+                    result.Cached=vision.Cached; result.Evaluated=vision.Evaluated; result.LoadSeconds=vision.LoadSeconds;
+                    if(vision.CacheError) result.Warning+=" Кэш оценок недоступен.";
+                }
             }
             token.ThrowIfCancellationRequested();
-            result.Rows.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.File,b.File));
+            Comparison<Photo> order=(a,b)=>{
+                int diff=Nullable.Compare(b.DeletionPriority,a.DeletionPriority);
+                return diff!=0?diff:StringComparer.OrdinalIgnoreCase.Compare(a.File,b.File);
+            };
+            result.Rows.Sort(order);
+            if(every) result.AllFrames.Sort(order);
             update(files.Count,files.Count,"Проверка завершена");
             return result;
         }
