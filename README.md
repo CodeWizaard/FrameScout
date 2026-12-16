@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CodeWizaard/FrameScout/releases/latest">Последний выпуск</a>　·　<a href="docs/guide.md">Руководство</a>　·　<a href="docs/guide.md#сборка-из-исходников">Сборка из исходников</a>　·　<a href="LICENSE">MIT</a>
+  <a href="https://github.com/CodeWizaard/FrameScout/releases/latest">Последний выпуск</a>　·　<a href="docs/guide.md">Руководство</a>　·　<a href="docs/guide.md#сборка-из-исходников">Сборка из исходников</a>　·　<a href="FrameScout-brand/">Логотипы</a>　·　<a href="LICENSE">MIT</a>
 </p>
 
 # FrameScout

@@ -36,3 +36,7 @@ ratings-v1.txt
 *.bmp
 *.gif
 !/docs/*.png
+/FrameScout-brand/Concept/
+!/FrameScout-brand/FrameScout-preview.png
+!/FrameScout-brand/PNG/FrameScout-*.png
+!/FrameScout-brand/FrameScout-Logo-Kit.zip
